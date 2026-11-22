@@ -1,0 +1,93 @@
+name: HyperGrid deploy
+description: Wysyła zmienione pliki na serwer HyperGrid i restartuje bota (hg deploy).
+author: HyperGrid
+branding:
+  icon: upload-cloud
+  color: purple
+
+inputs:
+  token:
+    description: Token CI z panelu (CLI → Wdrażanie z GitHuba). Trzymaj go w sekretach repozytorium.
+    required: true
+  server:
+    description: >-
+      ID serwera. Można pominąć: token CI działa tylko na jednym serwerze, a hypergrid.json
+      w repozytorium też go wskazuje.
+    required: false
+    default: ''
+  path:
+    description: Folder bota w repozytorium.
+    required: false
+    default: '.'
+  delete:
+    description: Usuwać z serwera pliki, których nie ma w repozytorium (poza danymi bota i .env).
+    required: false
+    default: 'false'
+  restart:
+    description: Restart bota po wdrożeniu.
+    required: false
+    default: 'true'
+  message:
+    description: Opis w historii wdrożeń. Domyślnie skrót i tytuł commita.
+    required: false
+    default: ''
+  version:
+    description: Wersja CLI (np. 0.4.0). Domyślnie najnowsza.
+    required: false
+    default: 'latest'
+  api-url:
+    description: Inny adres API (testy).
+    required: false
+    default: ''
+  install-url:
+    description: Inny adres plików CLI (testy).
+    required: false
+    default: 'https://get.hypergrid.pl/cli'
+
+outputs:
+  deployment:
+    description: ID wdrożenia (puste, gdy nie było nic do wysłania).
+    value: ${{ steps.deploy.outputs.deployment }}
+  files:
+    description: Liczba wysłanych plików.
+    value: ${{ steps.deploy.outputs.files }}
+
+runs:
+  using: composite
+  steps:
+    - name: Instalacja HyperGrid CLI
+      if: runner.os != 'Windows'
+      shell: bash
+      env:
+        HG_INSTALL_BASE: ${{ inputs.install-url }}
+        HG_INSTALL_DIR: ${{ runner.temp }}/hypergrid-cli
+        HG_NO_MODIFY_PATH: '1'
+        HG_VERSION: ${{ inputs.version != 'latest' && inputs.version || '' }}
+      run: |
+        curl -fsSL --proto '=https' --tlsv1.2 "$HG_INSTALL_BASE/install.sh" | sh
+        echo "$HG_INSTALL_DIR" >> "$GITHUB_PATH"
+
+    - name: Instalacja HyperGrid CLI (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        HG_INSTALL_BASE: ${{ inputs.install-url }}
+        HG_INSTALL_DIR: ${{ runner.temp }}\hypergrid-cli
+        HG_NO_MODIFY_PATH: '1'
+        HG_VERSION: ${{ inputs.version != 'latest' && inputs.version || '' }}
+      run: |
+        Invoke-RestMethod "$env:HG_INSTALL_BASE/install.ps1" | Invoke-Expression
+        Add-Content -Path $env:GITHUB_PATH -Value $env:HG_INSTALL_DIR
+
+    - name: hg deploy
+      id: deploy
+      shell: bash
+      working-directory: ${{ inputs.path }}
+      env:
+        HG_TOKEN: ${{ inputs.token }}
+        HG_API_URL: ${{ inputs.api-url }}
+        INPUT_SERVER: ${{ inputs.server }}
+        INPUT_DELETE: ${{ inputs.delete }}
+        INPUT_RESTART: ${{ inputs.restart }}
+        INPUT_MESSAGE: ${{ inputs.message }}
+      run: bash "$GITHUB_ACTION_PATH/deploy.sh"
