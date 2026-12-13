@@ -76,7 +76,15 @@ runs:
         HG_NO_MODIFY_PATH: '1'
         HG_VERSION: ${{ inputs.version != 'latest' && inputs.version || '' }}
       run: |
-        Invoke-RestMethod "$env:HG_INSTALL_BASE/install.ps1" | Invoke-Expression
+        # Raw bytes decoded as UTF-8: the file is served without a charset.
+        try {
+          $raw = (Invoke-WebRequest -UseBasicParsing -Uri "$env:HG_INSTALL_BASE/install.ps1").RawContentStream.ToArray()
+          Invoke-Expression ([Text.Encoding]::UTF8.GetString($raw).TrimStart([char]0xFEFF))
+          if (-not (Test-Path (Join-Path $env:HG_INSTALL_DIR 'hg.exe'))) { throw 'brak pliku hg.exe po instalacji' }
+        } catch {
+          Write-Host "::error title=Instalacja HyperGrid CLI nie powiodła się::$($_.Exception.Message) (linia $($_.InvocationInfo.ScriptLineNumber))"
+          exit 1
+        }
         Add-Content -Path $env:GITHUB_PATH -Value $env:HG_INSTALL_DIR
 
     - name: hg deploy
