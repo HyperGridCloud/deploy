@@ -59,6 +59,7 @@ summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
 
 if [ $status -ne 0 ]; then
   case $status in
+    2) hint="Akcja nie znalazła plików bota. Sprawdź opcję 'path': ma wskazywać folder z package.json albo requirements.txt." ;;
     3) hint="Token jest nieważny, odwołany albo wygasł. Utwórz nowy w panelu." ;;
     4) hint="Token nie ma dostępu do tego serwera albo tej operacji." ;;
     5) hint="Na serwerze trwa inne wdrożenie albo serwer nie jest gotowy." ;;

@@ -28,6 +28,7 @@ jobs:
         continue-on-error: true
         with:
           token: hgp_not-a-real-token
+          path: tests/bot
       - shell: bash
         env:
           OUTCOME: ${{ steps.deploy.outcome }}

@@ -64,4 +64,4 @@ W terminalu: `hg rollback`. Kolejne wywołania cofają dalej (do 5 wdrożeń wst
 
 ## Kody błędów
 
-`3` token nieważny/odwołany · `4` brak dostępu · `5` trwa inne wdrożenie albo serwer nie jest gotowy.
+`2` brak plików bota w folderze (sprawdź `path`) · `3` token nieważny/odwołany · `4` brak dostępu · `5` trwa inne wdrożenie albo serwer nie jest gotowy.
