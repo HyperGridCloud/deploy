@@ -16,15 +16,18 @@ name: Wdrożenie na HyperGrid
 on:
   push:
     branches: [main]
+permissions:
+  contents: read
+concurrency: hypergrid   # kolejny push czeka, aż skończy się poprzednie wdrożenie
 jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: HyperGridCloud/deploy@v1
         with:
           token: ${{ secrets.HYPERGRID_TOKEN }}
-          server: 766e0878-8477-4853-9ab5-f0234b9c1852   # można pominąć
+          server: ID-TWOJEGO-SERWERA   # można pominąć
 ```
 
 ## Opcje

@@ -26,12 +26,27 @@ if [ -z "$message" ]; then
   message="${sha:0:7}${subject:+ $subject}"
   [ -n "$message" ] || message="GitHub Actions"
 fi
+# One line only: the message ends up in the history table and the run summary.
+message="$(printf '%s' "$message" | tr '\r\n\t' '   ')"
 message="${message:0:200}"
+
+# The newest deployment as "id<TAB>files<TAB>deleted<TAB>bytes", empty when there is none.
+latest_deployment() {
+  hg deploys --json ${INPUT_SERVER:+-s "$INPUT_SERVER"} 2>/dev/null | node -e '
+let raw = "";
+process.stdin.on("data", (c) => (raw += c)).on("end", () => {
+  const row = JSON.parse(raw || "[]")[0];
+  if (row) console.log([row.id, row.filesWritten, row.filesDeleted, row.bytes].join("\t"));
+});' 2>/dev/null || true
+}
 
 args=(deploy --yes -m "$message")
 [ -z "${INPUT_SERVER:-}" ] || args+=(-s "$INPUT_SERVER")
 [ "${INPUT_DELETE:-false}" = "true" ] || args+=(--no-delete)
 [ "${INPUT_RESTART:-true}" = "true" ] || args+=(--no-restart)
+
+# Comparing with the state before tells a new deployment from "nothing to send".
+before="$(latest_deployment)"
 
 echo "hg ${args[*]}"
 set +e
@@ -54,26 +69,21 @@ if [ $status -ne 0 ]; then
   exit $status
 fi
 
-# The newest deployment is the one just made (one deployment at a time per server).
-history="$(hg deploys --json ${INPUT_SERVER:+-s "$INPUT_SERVER"} 2>/dev/null || echo '[]')"
-latest="$(printf '%s' "$history" | node -e '
-let raw = "";
-process.stdin.on("data", (c) => (raw += c)).on("end", () => {
-  const rows = JSON.parse(raw || "[]");
-  const row = rows[0];
-  if (!row) return;
-  console.log([row.id, row.filesWritten, row.filesDeleted, row.bytes, row.message ?? ""].join("\t"));
-});' 2>/dev/null || true)"
-
-if [ -n "$latest" ] && printf '%s' "$latest" | grep -qF "$message"; then
-  IFS=$'\t' read -r id files deleted bytes _ <<< "$latest"
+latest="$(latest_deployment)"
+if [ -n "$latest" ] && [ "${latest%%$'\t'*}" != "${before%%$'\t'*}" ]; then
+  IFS=$'\t' read -r id files deleted bytes <<< "$latest"
   {
     echo "deployment=$id"
     echo "files=$files"
   } >> "$out"
-  printf '### HyperGrid: wdrożono\n\n| Pliki | Usunięte | Rozmiar | Opis |\n| --- | --- | --- | --- |\n| %s | %s | %s B | %s |\n\nCofnięcie: `hg rollback` albo zakładka Aktywność w panelu.\n' \
-    "$files" "$deleted" "$bytes" "$message" >> "$summary"
-else
+  # A commit title may contain characters that mean something in Markdown.
+  title="$(printf '%s' "$message" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/[][|`*_\\]/\\&/g')"
+  printf '### HyperGrid: wdrożono\n\n| Pliki | Usunięte | Rozmiar | Opis |\n| --- | --- | --- | --- |\n| %s | %s | %s B | %s |\n\nCofnięcie: `hg rollback` w terminalu.\n' \
+    "$files" "$deleted" "$bytes" "$title" >> "$summary"
+elif command -v node > /dev/null 2>&1; then
   echo "files=0" >> "$out"
   printf '### HyperGrid\n\nSerwer miał już wszystko aktualne.\n' >> "$summary"
+else
+  # A self-hosted runner without Node.js: the deployment worked, its numbers are in the log.
+  printf '### HyperGrid\n\nWdrożenie zakończone. Szczegóły są w logu.\n' >> "$summary"
 fi
